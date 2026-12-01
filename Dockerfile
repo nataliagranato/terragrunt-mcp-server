@@ -1,5 +1,5 @@
 # Multi-stage build para otimizar o tamanho da imagem
-FROM node:18-alpine AS builder
+FROM node:24-alpine AS builder
 
 # Instalar dependências necessárias para build
 RUN apk add --no-cache git
@@ -21,14 +21,15 @@ COPY src/ ./src/
 RUN npm run build
 
 # Stage final - imagem de produção
-FROM node:18-alpine AS production
+FROM node:24-alpine AS production
 
 # Criar usuário não-root para segurança
 RUN addgroup -g 1001 -S terragrunt && \
     adduser -S terragrunt -u 1001
 
 # Instalar dependências do sistema
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache \
     git \
     curl \
     && rm -rf /var/cache/apk/*
