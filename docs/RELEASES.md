@@ -1,90 +1,21 @@
-# Configuração de Releases Automáticas
+# Releases Automáticas
 
-Este projeto utiliza GitHub Actions para automatizar a geração de releases e atualização do changelog. Para que os workflows funcionem corretamente, é necessário configurar um Personal Access Token (PAT).
+O projeto publica releases automaticamente pelo workflow `.github/workflows/release.yml`.
+Não é necessário configurar Personal Access Token: tudo roda com o `GITHUB_TOKEN` do próprio Actions.
 
-## 🔐 Configurando o USER_TOKEN
+## Como funciona
 
-### 1. Criar Personal Access Token (PAT)
+1. Um push na `main` dispara o workflow (exceto mudanças só em `**.md`, `.github/**` e `docs/**`).
+2. O workflow roda testes e build.
+3. O [conventional-changelog-action](https://github.com/TriPSs/conventional-changelog-action) calcula a próxima versão a partir dos commits, atualiza `package.json` e `CHANGELOG.md`, cria o commit `chore(release): vX.Y.Z [skip ci]` e a tag `vX.Y.Z`.
+4. O `gh release create` publica a release:
+   - **título**: igual à tag, ex. `v1.0.30`
+   - **descrição**: notas geradas pelo GitHub a partir dos PRs mergeados desde a release anterior
+5. O tarball do `dist/` é anexado como asset da release.
 
-1. Acesse [GitHub Settings > Developer settings > Personal access tokens > Tokens (classic)](https://github.com/settings/tokens)
-2. Clique em "Generate new token (classic)"
-3. Configure o token:
-   - **Note**: `terragrunt-mcp-server-releases`
-   - **Expiration**: Recomendado 1 ano
-   - **Scopes**: Selecione as seguintes permissões:
-     - ✅ `repo` (Full control of private repositories)
-     - ✅ `workflow` (Update GitHub Action workflows)
-     - ✅ `write:packages` (Upload packages to GitHub Package Registry)
+Também é possível disparar manualmente em `Actions > Release > Run workflow`; a versão continua sendo calculada pelos commits, não é escolhida à mão.
 
-4. Clique em "Generate token"
-5. **IMPORTANTE**: Copie o token imediatamente (ele só será mostrado uma vez)
-
-### 2. Configurar Secret no Repositório
-
-1. Acesse `Settings > Secrets and variables > Actions` no seu repositório
-2. Clique em "New repository secret"
-3. Configure:
-   - **Name**: `USER_TOKEN`
-   - **Secret**: Cole o PAT criado no passo anterior
-4. Clique em "Add secret"
-
-## 🚀 Workflows Disponíveis
-
-### 1. Release Please (Recomendado)
-- **Arquivo**: `.github/workflows/release-please.yml`
-- **Trigger**: Push para branch `main`
-- **Funcionamento**:
-  - Analisa commits seguindo [Conventional Commits](https://www.conventionalcommits.org/)
-  - Cria automaticamente Pull Requests com changelog
-  - Quando o PR é merged, cria release automaticamente
-
-### 2. Release Manual
-- **Arquivo**: `.github/workflows/release.yml`
-- **Trigger**: Manual via GitHub Actions
-- **Funcionamento**:
-  - Permite especificar versão manualmente
-  - Gera changelog usando conventional-changelog
-  - Cria release com artifacts
-
-## 📝 Como Usar
-
-### Método 1: Release Please (Automático)
-
-1. **Faça commits seguindo Conventional Commits**:
-   ```bash
-   feat: add new analyzer for stack validation
-   fix: resolve HCL parsing issue with nested blocks
-   docs: update installation instructions
-   ```
-
-2. **O Release Please criará automaticamente**:
-   - PR com changelog atualizado
-   - Versão bumped no package.json
-   - Quando o PR for merged → Release automático
-
-### Método 2: Scripts Locais
-
-```bash
-# Commit usando script interativo
-npm run commit
-
-# Releases manuais
-npm run release:patch    # 1.0.0 → 1.0.1
-npm run release:minor    # 1.0.0 → 1.1.0
-npm run release:major    # 1.0.0 → 2.0.0
-
-# Ou usando script diretamente
-./scripts/release.sh patch
-```
-
-### Método 3: Workflow Manual
-
-1. Acesse `Actions > Release` no GitHub
-2. Clique em "Run workflow"
-3. Especifique a versão (ex: `1.2.0`)
-4. Execute
-
-## 🔍 Tipos de Commit (Conventional Commits)
+## Tipos de commit e impacto na versão
 
 | Tipo              | Descrição                        | Impacto na Versão |
 | ----------------- | -------------------------------- | ----------------- |
@@ -100,7 +31,11 @@ npm run release:major    # 1.0.0 → 2.0.0
 | `chore`           | Outras mudanças                  | `patch`           |
 | `BREAKING CHANGE` | Mudança incompatível             | `major`           |
 
-## 📋 Exemplos de Commits
+O `CHANGELOG.md` do repositório lista apenas `feat` e `fix` (comportamento do preset
+`conventionalcommits`). As notas da release no GitHub listam todos os PRs mergeados, inclusive
+bumps de dependência (`build(deps)`).
+
+## Exemplos de commits
 
 ```bash
 # Feature (minor bump)
@@ -112,34 +47,37 @@ fix(parser): handle empty terragrunt.hcl files
 # Breaking change (major bump)
 feat!: redesign API interface
 BREAKING CHANGE: API methods renamed for consistency
-
-# Feature com escopo e descrição detalhada
-feat(analyzer): add support for terragrunt.stack.hcl
-
-- Parse stack configuration files
-- Extract stack dependencies
-- Validate stack structure
 ```
 
-## 🛠️ Troubleshooting
+## Releases manuais por script
+
+```bash
+npm run release:patch    # 1.0.0 → 1.0.1
+npm run release:minor    # 1.0.0 → 1.1.0
+npm run release:major    # 1.0.0 → 2.0.0
+
+./scripts/release.sh patch
+```
+
+## Troubleshooting
 
 ### Erro: "Resource not accessible by integration"
-- Verifique se o `USER_TOKEN` está configurado corretamente
-- Confirme as permissões do PAT (especialmente `repo` e `workflow`)
+
+O workflow precisa de `permissions: contents: write` para criar tag e release. Confira o bloco
+`permissions:` em `release.yml`.
 
 ### Release não foi criado
-- Verifique se há commits desde o último release
-- Confirme se os commits seguem Conventional Commits
-- Verifique os logs do workflow no GitHub Actions
 
-### Changelog não atualizado
-- Certifique-se de usar tipos de commit válidos
-- Verifique se o arquivo `.release-please-config.json` está correto
-- Confira se o workflow tem permissões de escrita
+- O push mexeu só em `**.md`, `.github/**` ou `docs/**`? O workflow ignora esses caminhos.
+- Veja os logs em `Actions > Release`.
 
-## 📚 Recursos Adicionais
+### Release criada sem descrição
+
+As notas são geradas a partir dos PRs mergeados. Commits enviados direto na `main`, sem PR,
+não aparecem nelas.
+
+## Recursos
 
 - [Conventional Commits](https://www.conventionalcommits.org/)
-- [Release Please Documentation](https://github.com/googleapis/release-please)
 - [Semantic Versioning](https://semver.org/)
-- [GitHub Actions Documentation](https://docs.github.com/en/actions)
+- [GitHub Actions](https://docs.github.com/en/actions)

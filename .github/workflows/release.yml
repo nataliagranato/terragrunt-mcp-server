@@ -9,11 +9,6 @@ on:
       - ".github/**"
       - "docs/**"
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to release (e.g., 1.0.0)"
-        required: true
-        type: string
 
 jobs:
   release:
@@ -70,16 +65,14 @@ jobs:
 
       - name: Create GitHub Release
         if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        id: create_release
-        uses: actions/create-release@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ steps.changelog.outputs.tag }}
-          release_name: Release ${{ steps.changelog.outputs.tag }}
-          body: ${{ steps.changelog.outputs.clean_changelog }}
-          draft: false
-          prerelease: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.changelog.outputs.tag }}
+        run: |
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --generate-notes \
+            --verify-tag
 
       - name: Package build artifacts
         if: ${{ steps.changelog.outputs.skipped == 'false' }}
@@ -87,11 +80,10 @@ jobs:
 
       - name: Upload build artifacts
         if: ${{ steps.changelog.outputs.skipped == 'false' }}
-        uses: actions/upload-release-asset@v1
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ./terragrunt-mcp-server-${{ steps.changelog.outputs.version }}.tar.gz
-          asset_name: terragrunt-mcp-server-${{ steps.changelog.outputs.version }}.tar.gz
-          asset_content_type: application/gzip
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.changelog.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            "terragrunt-mcp-server-${{ steps.changelog.outputs.version }}.tar.gz" \
+            --clobber
